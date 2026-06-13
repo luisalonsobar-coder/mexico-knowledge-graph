@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Knowledge Graph: México</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0d1117; color: #e6edf3; height: 100vh; overflow: hidden; }
+    
+    #header {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      background: linear-gradient(135deg, #1c2128 0%, #0d1117 100%);
+      border-bottom: 1px solid #30363d;
+      padding: 12px 20px; display: flex; align-items: center; gap: 16px;
+    }
+    #header h1 { font-size: 1.2rem; font-weight: 700; color: #58a6ff; }
+    #header p { font-size: 0.75rem; color: #8b949e; }
+    #badge { background: #21262d; border: 1px solid #30363d; border-radius: 20px; padding: 4px 12px; font-size: 0.7rem; color: #8b949e; margin-left: auto; }
+    
+    #sidebar {
+      position: fixed; top: 57px; left: 0; bottom: 0; width: 220px; z-index: 50;
+      background: #161b22; border-right: 1px solid #30363d;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    #sidebar h3 { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: #8b949e; padding: 12px 16px 6px; }
+    
+    #search-box {
+      margin: 0 12px 8px; padding: 6px 10px; background: #21262d; border: 1px solid #30363d;
+      border-radius: 6px; color: #e6edf3; font-size: 0.8rem; outline: none; width: calc(100% - 24px);
+    }
+    #search-box:focus { border-color: #58a6ff; }
+    
+    .cat-item {
+      display: flex; align-items: center; gap: 8px; padding: 6px 16px;
+      cursor: pointer; border-radius: 4px; margin: 1px 8px; font-size: 0.78rem;
+      transition: background 0.15s; user-select: none;
+    }
+    .cat-item:hover { background: #21262d; }
+    .cat-item.active { background: #1f3447; }
+    .cat-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    
+    #info-panel {
+      margin-top: auto; border-top: 1px solid #30363d; padding: 12px;
+      min-height: 130px; font-size: 0.78rem; color: #8b949e;
+    }
+    #info-panel .info-title { color: #e6edf3; font-weight: 600; font-size: 0.85rem; margin-bottom: 4px; }
+    #info-panel .info-group { color: #58a6ff; font-size: 0.72rem; margin-bottom: 8px; }
+    #info-panel .info-score { font-size: 0.72rem; }
+    
+    #canvas {
+      position: fixed; top: 57px; left: 220px; right: 0; bottom: 0;
+    }
+    
+    #controls {
+      position: fixed; bottom: 16px; right: 16px; z-index: 100;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .ctrl-btn {
+      width: 32px; height: 32px; background: #21262d; border: 1px solid #30363d;
+      border-radius: 6px; color: #e6edf3; cursor: pointer; font-size: 1rem;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s;
+    }
+    .ctrl-btn:hover { background: #30363d; }
+    
+    #tooltip {
+      position: fixed; pointer-events: none; background: #1c2128;
+      border: 1px solid #30363d; border-radius: 8px; padding: 8px 12px;
+      font-size: 0.75rem; color: #e6edf3; max-width: 200px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5); z-index: 200; opacity: 0;
+      transition: opacity 0.15s;
+    }
+    
+    #stats {
+      position: fixed; top: 68px; right: 12px; z-index: 100;
+      display: flex; gap: 8px;
+    }
+    .stat-chip {
+      background: #21262d; border: 1px solid #30363d; border-radius: 20px;
+      padding: 3px 10px; font-size: 0.65rem; color: #8b949e;
+    }
+    .stat-chip span { color: #58a6ff; font-weight: 700; }
+    
+    svg line { stroke-opacity: 0.35; }
+    svg circle { cursor: pointer; transition: filter 0.15s; }
+    svg circle:hover { filter: brightness(1.3); }
+    svg text { pointer-events: none; user-select: none; }
+    
+    .node-label { font-size: 10px; fill: #c9d1d9; text-anchor: middle; dominant-baseline: central; }
+    .node-label-l1 { font-size: 12px; fill: #ffffff; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+    .node-label-root { font-size: 16px; fill: #ffffff; font-weight: 900; text-anchor: middle; dominant-baseline: central; }
+    
+    #view-toggle {
+      position: fixed; top: 68px; left: 232px; z-index: 100;
+      display: flex; gap: 6px;
+    }
+    .view-btn {
+      padding: 4px 12px; font-size: 0.72rem; background: #21262d;
+      border: 1px solid #30363d; border-radius: 20px; color: #8b949e;
+      cursor: pointer; transition: all 0.15s;
+    }
+    .view-btn.active { background: #1f3447; border-color: #58a6ff; color: #58a6ff; }
+  </style>
+</head>
+<body>
+
+<div id="header">
+  <div>
+    <h1>🗺 Knowledge Graph: México</h1>
+    <p>Construido con TF-IDF desde Wikipedia — artículo en español</p>
+  </div>
+  <div id="badge">NLP · TF-IDF · D3.js</div>
+</div>
+
+<div id="sidebar">
+  <h3>Categorías</h3>
+  <input id="search-box" placeholder="Buscar concepto…" type="text">
+  <div id="cat-list"></div>
+  <div id="info-panel">
+    <div style="color:#8b949e;font-size:0.75rem;">Haz clic en un nodo para ver detalles</div>
+  </div>
+</div>
+
+<div id="stats">
+  <div class="stat-chip"><span id="stat-nodes">0</span> nodos</div>
+  <div class="stat-chip"><span id="stat-links">0</span> conexiones</div>
+</div>
+
+<div id="view-toggle">
+  <button class="view-btn active" id="btn-force" onclick="setView('force')">Red</button>
+  <button class="view-btn" id="btn-bubble" onclick="setView('bubble')">Burbujas</button>
+</div>
+
+<div id="canvas"></div>
+
+<div id="controls">
+  <button class="ctrl-btn" onclick="zoom.scaleBy(svg.transition().duration(200), 1.3)">+</button>
+  <button class="ctrl-btn" onclick="zoom.scaleBy(svg.transition().duration(200), 0.75)">−</button>
+  <button class="ctrl-btn" onclick="resetView()" title="Reset">⌂</button>
+</div>
+
+<div id="tooltip"></div>
+
+<script>
+const GRAPH = {"nodes":[{"id":"México","label":"México","group":"root","size":60,"level":0},{"id":"Toponimia","label":"Toponimia","group":"Toponimia","size":38,"level":1,"color":"#95a5a6"},{"id":"Historia","label":"Historia","group":"Historia","size":38,"level":1,"color":"#e74c3c"},{"id":"Gobierno y política","label":"Gobierno y política","group":"Gobierno y política","size":38,"level":1,"color":"#3498db"},{"id":"Geografía","label":"Geografía","group":"Geografía","size":38,"level":1,"color":"#2ecc71"},{"id":"Economía","label":"Economía","group":"Economía","size":38,"level":1,"color":"#f39c12"},{"id":"Ciencia y tecnología","label":"Ciencia y tecnología","group":"Ciencia y tecnología","size":38,"level":1,"color":"#95a5a6"},{"id":"Demografía","label":"Demografía","group":"Demografía","size":38,"level":1,"color":"#9b59b6"},{"id":"Educación","label":"Educación","group":"Educación","size":38,"level":1,"color":"#95a5a6"},{"id":"Cultura","label":"Cultura","group":"Cultura","size":38,"level":1,"color":"#e67e22"},{"id":"Deporte","label":"Deporte","group":"Deporte","size":38,"level":1,"color":"#1abc9c"},{"id":"Bibliografía","label":"Bibliografía","group":"Bibliografía","size":38,"level":1,"color":"#95a5a6"},{"id":"Nombre","label":"Nombre","group":"Toponimia","size":28,"level":2,"score":0.7126},{"id":"Oficial","label":"Oficial","group":"Toponimia","size":28,"level":2,"score":0.254},{"id":"Independencia","label":"Independencia","group":"Toponimia","size":28,"level":2,"score":0.254},{"id":"Imperio","label":"Imperio","group":"Toponimia","size":28,"level":2,"score":0.2336},{"id":"Lugar","label":"Lugar","group":"Toponimia","size":21,"level":2,"score":0.1816},{"id":"Constitución","label":"Constitución","group":"Toponimia","size":18,"level":2,"score":0.1551},{"id":"América","label":"América","group":"Toponimia","size":17,"level":2,"score":0.1452},{"id":"República","label":"República","group":"Historia","size":28,"level":2,"score":0.4747},{"id":"Central","label":"Central","group":"Historia","size":28,"level":2,"score":0.3006},{"id":"Alrededor","label":"Alrededor","group":"Historia","size":28,"level":2,"score":0.2688},{"id":"Federal","label":"Federal","group":"Historia","size":28,"level":2,"score":0.254},{"id":"Virreinato","label":"Virreinato","group":"Historia","size":21,"level":2,"score":0.1819},{"id":"Grandes","label":"Grandes","group":"Historia","size":28,"level":2,"score":0.5959},{"id":"Agricultura","label":"Agricultura","group":"Historia","size":28,"level":2,"score":0.3518},{"id":"Ello","label":"Ello","group":"Historia","size":28,"level":2,"score":0.3375},{"id":"Aunque","label":"Aunque","group":"Historia","size":28,"level":2,"score":0.3247},{"id":"Chihuahua","label":"Chihuahua","group":"Historia","size":28,"level":2,"score":0.3188},{"id":"Zona","label":"Zona","group":"Historia","size":28,"level":2,"score":0.3079},{"id":"Artículo Principal","label":"Artículo Principal","group":"Historia","size":23,"level":2,"score":0.1969},{"id":"Región","label":"Región","group":"Historia","size":28,"level":2,"score":0.4563},{"id":"Lenguas","label":"Lenguas","group":"Historia","size":28,"level":2,"score":0.2745},{"id":"Sierra","label":"Sierra","group":"Historia","size":28,"level":2,"score":0.2745},{"id":"Cultural","label":"Cultural","group":"Historia","size":28,"level":2,"score":0.2601},{"id":"Habitantes","label":"Habitantes","group":"Historia","size":28,"level":2,"score":0.2538},{"id":"Pueblos","label":"Pueblos","group":"Historia","size":27,"level":2,"score":0.2326},{"id":"Centro","label":"Centro","group":"Historia","size":28,"level":2,"score":0.5387},{"id":"Mesoamérica","label":"Mesoamérica","group":"Historia","size":28,"level":2,"score":0.2393},{"id":"Centros","label":"Centros","group":"Historia","size":27,"level":2,"score":0.2259},{"id":"Pueblo","label":"Pueblo","group":"Historia","size":26,"level":2,"score":0.2201},{"id":"Hacia","label":"Hacia","group":"Historia","size":25,"level":2,"score":0.2147},{"id":"Época","label":"Época","group":"Historia","size":24,"level":2,"score":0.2051},{"id":"Dios","label":"Dios","group":"Historia","size":28,"level":2,"score":0.6773},{"id":"Periodo","label":"Periodo","group":"Historia","size":28,"level":2,"score":0.2505},{"id":"Tierra","label":"Tierra","group":"Historia","size":24,"level":2,"score":0.2048},{"id":"Además","label":"Además","group":"Historia","size":23,"level":2,"score":0.199},{"id":"Ciudades","label":"Ciudades","group":"Historia","size":20,"level":2,"score":0.1702},{"id":"Mayas","label":"Mayas","group":"Historia","size":28,"level":2,"score":0.4921},{"id":"Maya","label":"Maya","group":"Historia","size":28,"level":2,"score":0.2637},{"id":"Yucatán","label":"Yucatán","group":"Historia","size":24,"level":2,"score":0.2065},{"id":"Área","label":"Área","group":"Historia","size":20,"level":2,"score":0.1742},{"id":"Guatemala","label":"Guatemala","group":"Historia","size":20,"level":2,"score":0.1742},{"id":"Chiapas","label":"Chiapas","group":"Historia","size":16,"level":2,"score":0.1385},{"id":"Días","label":"Días","group":"Historia","size":28,"level":2,"score":0.5105},{"id":"Pelota","label":"Pelota","group":"Historia","size":13,"level":2,"score":0.1136},{"id":"Arquitectura","label":"Arquitectura","group":"Historia","size":13,"level":2,"score":0.1136},{"id":"Ciudad","label":"Ciudad","group":"Historia","size":13,"level":2,"score":0.1088},{"id":"Juegos","label":"Juegos","group":"Historia","size":11,"level":2,"score":0.0991},{"id":"Hidalgo","label":"Hidalgo","group":"Historia","size":28,"level":2,"score":0.2347},{"id":"Potosí","label":"Potosí","group":"Historia","size":25,"level":2,"score":0.2145},{"id":"Zacatecas","label":"Zacatecas","group":"Historia","size":25,"level":2,"score":0.2145},{"id":"Maíz","label":"Maíz","group":"Historia","size":25,"level":2,"score":0.2145},{"id":"Conquista","label":"Conquista","group":"Historia","size":28,"level":2,"score":0.2427},{"id":"Partes","label":"Partes","group":"Historia","size":26,"level":2,"score":0.2178},{"id":"Superficie","label":"Superficie","group":"Historia","size":28,"level":2,"score":0.3276},{"id":"Agua","label":"Agua","group":"Historia","size":28,"level":2,"score":0.3172},{"id":"Superior","label":"Superior","group":"Historia","size":27,"level":2,"score":0.2263},{"id":"Llegada","label":"Llegada","group":"Historia","size":22,"level":2,"score":0.1897},{"id":"Españoles","label":"Españoles","group":"Historia","size":28,"level":2,"score":0.5774},{"id":"Territorio","label":"Territorio","group":"Historia","size":28,"level":2,"score":0.3219},{"id":"Extranjeros","label":"Extranjeros","group":"Historia","size":20,"level":2,"score":0.1739},{"id":"Pintura","label":"Pintura","group":"Historia","size":20,"level":2,"score":0.1739},{"id":"Febrero","label":"Febrero","group":"Historia","size":19,"level":2,"score":0.1634},{"id":"España","label":"España","group":"Historia","size":28,"level":2,"score":0.2788},{"id":"Guanajuato","label":"Guanajuato","group":"Historia","size":23,"level":2,"score":0.1952},{"id":"Indígenas","label":"Indígenas","group":"Historia","size":19,"level":2,"score":0.162},{"id":"General","label":"General","group":"Historia","size":19,"level":2,"score":0.1593},{"id":"Septiembre","label":"Septiembre","group":"Historia","size":28,"level":2,"score":0.394},{"id":"Movimiento","label":"Movimiento","group":"Historia","size":28,"level":2,"score":0.2421},{"id":"Morelos","label":"Morelos","group":"Historia","size":26,"level":2,"score":0.2234},{"id":"Español","label":"Español","group":"Historia","size":18,"level":2,"score":0.1545},{"id":"Congreso","label":"Congreso","group":"Historia","size":28,"level":2,"score":0.3506},{"id":"Plan","label":"Plan","group":"Historia","size":28,"level":2,"score":0.2999},{"id":"Política","label":"Política","group":"Historia","size":26,"level":2,"score":0.2178},{"id":"Santa Anna","label":"Santa Anna","group":"Historia","size":28,"level":2,"score":0.2711},{"id":"Anna","label":"Anna","group":"Historia","size":28,"level":2,"score":0.2711},{"id":"Embargo","label":"Embargo","group":"Historia","size":28,"level":2,"score":0.2674},{"id":"Presidencia","label":"Presidencia","group":"Historia","size":28,"level":2,"score":0.2533},{"id":"Octubre","label":"Octubre","group":"Historia","size":25,"level":2,"score":0.2126},{"id":"Santa","label":"Santa","group":"Historia","size":25,"level":2,"score":0.2126},{"id":"Presidente","label":"Presidente","group":"Historia","size":24,"level":2,"score":0.2008},{"id":"Diciembre","label":"Diciembre","group":"Historia","size":21,"level":2,"score":0.178},{"id":"Defensa","label":"Defensa","group":"Historia","size":28,"level":2,"score":0.4276},{"id":"Incluso","label":"Incluso","group":"Historia","size":28,"level":2,"score":0.3206},{"id":"Unidos","label":"Unidos","group":"Historia","size":28,"level":2,"score":0.2962},{"id":"California","label":"California","group":"Historia","size":28,"level":2,"score":0.2573},{"id":"Coahuila","label":"Coahuila","group":"Historia","size":26,"level":2,"score":0.2194},{"id":"Capital","label":"Capital","group":"Historia","size":20,"level":2,"score":0.1744},{"id":"Juárez","label":"Juárez","group":"Historia","size":28,"level":2,"score":0.2708},{"id":"Popular","label":"Popular","group":"Historia","size":27,"level":2,"score":0.2304},{"id":"Guerra","label":"Guerra","group":"Historia","size":25,"level":2,"score":0.2124},{"id":"Mayo","label":"Mayo","group":"Historia","size":24,"level":2,"score":0.2012},{"id":"Díaz","label":"Díaz","group":"Historia","size":28,"level":2,"score":0.3359},{"id":"Económico","label":"Económico","group":"Historia","size":28,"level":2,"score":0.3242},{"id":"Grupos","label":"Grupos","group":"Historia","size":28,"level":2,"score":0.2634},{"id":"Gobierno","label":"Gobierno","group":"Historia","size":25,"level":2,"score":0.2084},{"id":"Fuerza","label":"Fuerza","group":"Historia","size":18,"level":2,"score":0.1569},{"id":"Sociales","label":"Sociales","group":"Historia","size":28,"level":2,"score":0.3228},{"id":"Francisco","label":"Francisco","group":"Historia","size":28,"level":2,"score":0.2958},{"id":"Revolución","label":"Revolución","group":"Historia","size":28,"level":2,"score":0.2901},{"id":"Derechos","label":"Derechos","group":"Historia","size":22,"level":2,"score":0.1858},{"id":"Batalla","label":"Batalla","group":"Historia","size":20,"level":2,"score":0.1745},{"id":"Poder","label":"Poder","group":"Historia","size":28,"level":2,"score":0.4743},{"id":"Partido","label":"Partido","group":"Historia","size":28,"level":2,"score":0.4651},{"id":"Grupo","label":"Grupo","group":"Historia","size":28,"level":2,"score":0.2998},{"id":"Nacional","label":"Nacional","group":"Historia","size":23,"level":2,"score":0.1956},{"id":"Cargo","label":"Cargo","group":"Historia","size":23,"level":2,"score":0.1939},{"id":"Ejército","label":"Ejército","group":"Historia","size":28,"level":2,"score":0.2618},{"id":"Sistema","label":"Sistema","group":"Historia","size":25,"level":2,"score":0.2153},{"id":"Político","label":"Político","group":"Historia","size":25,"level":2,"score":0.2124},{"id":"Social","label":"Social","group":"Historia","size":28,"level":2,"score":0.2507},{"id":"Electoral","label":"Electoral","group":"Historia","size":20,"level":2,"score":0.1697},{"id":"Poderes","label":"Poderes","group":"Gobierno y política","size":28,"level":2,"score":0.4428},{"id":"Sede","label":"Sede","group":"Gobierno y política","size":28,"level":2,"score":0.4112},{"id":"Instituto Nacional","label":"Instituto Nacional","group":"Gobierno y política","size":28,"level":2,"score":0.2673},{"id":"Instituto","label":"Instituto","group":"Gobierno y política","size":28,"level":2,"score":0.2413},{"id":"Fuerzas Armadas","label":"Fuerzas Armadas","group":"Gobierno y política","size":28,"level":2,"score":0.2641},{"id":"Armadas","label":"Armadas","group":"Gobierno y política","size":28,"level":2,"score":0.2641},{"id":"Fuerzas","label":"Fuerzas","group":"Gobierno y política","size":28,"level":2,"score":0.2525},{"id":"Leyes","label":"Leyes","group":"Gobierno y política","size":24,"level":2,"score":0.2035},{"id":"Unión","label":"Unión","group":"Gobierno y política","size":28,"level":2,"score":0.4085},{"id":"Artículos","label":"Artículos","group":"Gobierno y política","size":22,"level":2,"score":0.1864},{"id":"Judicial","label":"Judicial","group":"Gobierno y política","size":28,"level":2,"score":0.6633},{"id":"Tribunal","label":"Tribunal","group":"Gobierno y política","size":28,"level":2,"score":0.3869},{"id":"Corte","label":"Corte","group":"Gobierno y política","size":28,"level":2,"score":0.2925},{"id":"Federación","label":"Federación","group":"Gobierno y política","size":28,"level":2,"score":0.2375},{"id":"Nación","label":"Nación","group":"Gobierno y política","size":20,"level":2,"score":0.1734},{"id":"Municipios","label":"Municipios","group":"Gobierno y política","size":28,"level":2,"score":0.6073},{"id":"Organización","label":"Organización","group":"Gobierno y política","size":27,"level":2,"score":0.2296},{"id":"Pública","label":"Pública","group":"Gobierno y política","size":26,"level":2,"score":0.2237},{"id":"Seguridad","label":"Seguridad","group":"Gobierno y política","size":19,"level":2,"score":0.1621},{"id":"Locales","label":"Locales","group":"Gobierno y política","size":18,"level":2,"score":0.1531},{"id":"Régimen","label":"Régimen","group":"Gobierno y política","size":27,"level":2,"score":0.2312},{"id":"Golfo","label":"Golfo","group":"Gobierno y política","size":28,"level":2,"score":0.3723},{"id":"Baja California","label":"Baja California","group":"Gobierno y política","size":26,"level":2,"score":0.2241},{"id":"Querétaro","label":"Querétaro","group":"Gobierno y política","size":26,"level":2,"score":0.2234},{"id":"Baja","label":"Baja","group":"Gobierno y política","size":25,"level":2,"score":0.2164},{"id":"Territorial","label":"Territorial","group":"Gobierno y política","size":25,"level":2,"score":0.2163},{"id":"Luis Potosí","label":"Luis Potosí","group":"Gobierno y política","size":24,"level":2,"score":0.2041},{"id":"Bajo","label":"Bajo","group":"Gobierno y política","size":24,"level":2,"score":0.2019},{"id":"Caso","label":"Caso","group":"Gobierno y política","size":15,"level":2,"score":0.1294},{"id":"Internacionales","label":"Internacionales","group":"Gobierno y política","size":28,"level":2,"score":0.4013},{"id":"Exterior","label":"Exterior","group":"Gobierno y política","size":28,"level":2,"score":0.3401},{"id":"Década","label":"Década","group":"Gobierno y política","size":28,"level":2,"score":0.2346},{"id":"Latina","label":"Latina","group":"Gobierno y política","size":27,"level":2,"score":0.2289},{"id":"Internacional","label":"Internacional","group":"Gobierno y política","size":15,"level":2,"score":0.1267},{"id":"Principales","label":"Principales","group":"Gobierno y política","size":14,"level":2,"score":0.1211},{"id":"Artículo","label":"Artículo","group":"Gobierno y política","size":10,"level":2,"score":0.0817},{"id":"Principal","label":"Principal","group":"Gobierno y política","size":10,"level":2,"score":0.0757},{"id":"Pacífico","label":"Pacífico","group":"Geografía","size":28,"level":2,"score":0.305},{"id":"Económica","label":"Económica","group":"Geografía","size":28,"level":2,"score":0.2341},{"id":"Madre","label":"Madre","group":"Geografía","size":28,"level":2,"score":0.6022},{"id":"Sierra Madre","label":"Sierra Madre","group":"Geografía","size":28,"level":2,"score":0.4817},{"id":"Península","label":"Península","group":"Geografía","size":23,"level":2,"score":0.1953},{"id":"Zonas","label":"Zonas","group":"Geografía","size":28,"level":2,"score":0.2776},{"id":"Tipo","label":"Tipo","group":"Geografía","size":28,"level":2,"score":0.245},{"id":"Norte","label":"Norte","group":"Geografía","size":25,"level":2,"score":0.2109},{"id":"Presencia","label":"Presencia","group":"Geografía","size":24,"level":2,"score":0.208},{"id":"Ríos","label":"Ríos","group":"Geografía","size":28,"level":2,"score":0.8829},{"id":"Tabasco","label":"Tabasco","group":"Geografía","size":18,"level":2,"score":0.1545},{"id":"Importantes","label":"Importantes","group":"Geografía","size":16,"level":2,"score":0.137},{"id":"Construcción","label":"Construcción","group":"Geografía","size":10,"level":2,"score":0.0881},{"id":"Áreas","label":"Áreas","group":"Geografía","size":28,"level":2,"score":0.3985},{"id":"Americano","label":"Americano","group":"Geografía","size":28,"level":2,"score":0.2646},{"id":"Diferentes","label":"Diferentes","group":"Geografía","size":25,"level":2,"score":0.209},{"id":"Cuales","label":"Cuales","group":"Geografía","size":21,"level":2,"score":0.1799},{"id":"Partir","label":"Partir","group":"Geografía","size":28,"level":2,"score":0.3193},{"id":"Mundial","label":"Mundial","group":"Geografía","size":28,"level":2,"score":0.2849},{"id":"Comercio","label":"Comercio","group":"Geografía","size":24,"level":2,"score":0.2055},{"id":"Crecimiento","label":"Crecimiento","group":"Economía","size":28,"level":2,"score":0.3632},{"id":"Económicas","label":"Económicas","group":"Economía","size":20,"level":2,"score":0.1721},{"id":"Libre","label":"Libre","group":"Economía","size":28,"level":2,"score":0.2702},{"id":"Políticas","label":"Políticas","group":"Economía","size":28,"level":2,"score":0.2337},{"id":"Países","label":"Países","group":"Economía","size":24,"level":2,"score":0.2055},{"id":"Millones","label":"Millones","group":"Economía","size":28,"level":2,"score":0.5427},{"id":"Productos","label":"Productos","group":"Economía","size":28,"level":2,"score":0.3428},{"id":"Total","label":"Total","group":"Economía","size":28,"level":2,"score":0.2413},{"id":"Producción","label":"Producción","group":"Economía","size":28,"level":2,"score":0.4001},{"id":"Sector","label":"Sector","group":"Economía","size":16,"level":2,"score":0.1369},{"id":"Kilómetros","label":"Kilómetros","group":"Economía","size":28,"level":2,"score":0.3285},{"id":"Orden","label":"Orden","group":"Economía","size":28,"level":2,"score":0.2754},{"id":"Diversas","label":"Diversas","group":"Economía","size":28,"level":2,"score":0.2632},{"id":"Nivel","label":"Nivel","group":"Economía","size":28,"level":2,"score":0.2475},{"id":"Indígena","label":"Indígena","group":"Economía","size":27,"level":2,"score":0.2287},{"id":"Plata","label":"Plata","group":"Economía","size":28,"level":2,"score":0.2385},{"id":"Inegi","label":"Inegi","group":"Economía","size":27,"level":2,"score":0.2315},{"id":"Industria","label":"Industria","group":"Economía","size":28,"level":2,"score":0.2867},{"id":"Diversos","label":"Diversos","group":"Economía","size":17,"level":2,"score":0.1471},{"id":"Grande","label":"Grande","group":"Economía","size":17,"level":2,"score":0.1433},{"id":"Regiones","label":"Regiones","group":"Economía","size":26,"level":2,"score":0.2237},{"id":"Guadalajara","label":"Guadalajara","group":"Economía","size":26,"level":2,"score":0.2237},{"id":"Servicios","label":"Servicios","group":"Economía","size":25,"level":2,"score":0.2118},{"id":"China","label":"China","group":"Economía","size":28,"level":2,"score":0.8369},{"id":"Canadá","label":"Canadá","group":"Economía","size":28,"level":2,"score":0.3548},{"id":"Brasil","label":"Brasil","group":"Economía","size":23,"level":2,"score":0.1941},{"id":"Resto","label":"Resto","group":"Economía","size":21,"level":2,"score":0.1824},{"id":"Quintana","label":"Quintana","group":"Economía","size":25,"level":2,"score":0.2131},{"id":"Desarrollo","label":"Desarrollo","group":"Economía","size":28,"level":2,"score":0.4402},{"id":"Personas","label":"Personas","group":"Economía","size":28,"level":2,"score":0.4049},{"id":"Población","label":"Población","group":"Economía","size":24,"level":2,"score":0.2044},{"id":"Premio","label":"Premio","group":"Ciencia y tecnología","size":28,"level":2,"score":0.465},{"id":"Mientras","label":"Mientras","group":"Ciencia y tecnología","size":28,"level":2,"score":0.2413},{"id":"Cuenta","label":"Cuenta","group":"Ciencia y tecnología","size":28,"level":2,"score":0.4983},{"id":"Existen","label":"Existen","group":"Ciencia y tecnología","size":28,"level":2,"score":0.2449},{"id":"Mundo","label":"Mundo","group":"Ciencia y tecnología","size":25,"level":2,"score":0.2166},{"id":"América Latina","label":"América Latina","group":"Ciencia y tecnología","size":14,"level":2,"score":0.1167},{"id":"Especialmente","label":"Especialmente","group":"Ciencia y tecnología","size":12,"level":2,"score":0.1049},{"id":"Actualidad","label":"Actualidad","group":"Ciencia y tecnología","size":24,"level":2,"score":0.2028},{"id":"Tren","label":"Tren","group":"Ciencia y tecnología","size":28,"level":2,"score":0.659},{"id":"Televisión","label":"Televisión","group":"Ciencia y tecnología","size":28,"level":2,"score":0.4901},{"id":"Radio","label":"Radio","group":"Ciencia y tecnología","size":28,"level":2,"score":0.4288},{"id":"Estaciones","label":"Estaciones","group":"Ciencia y tecnología","size":28,"level":2,"score":0.405},{"id":"Canal","label":"Canal","group":"Ciencia y tecnología","size":25,"level":2,"score":0.2157},{"id":"Imagen","label":"Imagen","group":"Ciencia y tecnología","size":16,"level":2,"score":0.1399},{"id":"Actualmente","label":"Actualmente","group":"Ciencia y tecnología","size":10,"level":2,"score":0.0745},{"id":"Todas","label":"Todas","group":"Ciencia y tecnología","size":10,"level":2,"score":0.0728},{"id":"Debido","label":"Debido","group":"Ciencia y tecnología","size":21,"level":2,"score":0.1785},{"id":"Censo","label":"Censo","group":"Demografía","size":28,"level":2,"score":0.486},{"id":"León","label":"León","group":"Demografía","size":22,"level":2,"score":0.1862},{"id":"Hablantes","label":"Hablantes","group":"Demografía","size":23,"level":2,"score":0.1942},{"id":"Comunidades","label":"Comunidades","group":"Demografía","size":28,"level":2,"score":0.379},{"id":"Principalmente","label":"Principalmente","group":"Demografía","size":28,"level":2,"score":0.2339},{"id":"Últimos","label":"Últimos","group":"Demografía","size":28,"level":2,"score":0.3838},{"id":"Religión","label":"Religión","group":"Demografía","size":28,"level":2,"score":0.7637},{"id":"Casi","label":"Casi","group":"Demografía","size":15,"level":2,"score":0.125},{"id":"Lengua","label":"Lengua","group":"Demografía","size":28,"level":2,"score":0.2394},{"id":"Española","label":"Española","group":"Demografía","size":17,"level":2,"score":0.142},{"id":"Decir","label":"Decir","group":"Demografía","size":28,"level":2,"score":0.3286},{"id":"Universidad","label":"Universidad","group":"Educación","size":28,"level":2,"score":0.8231},{"id":"Autónoma","label":"Autónoma","group":"Educación","size":28,"level":2,"score":0.2863},{"id":"Monterrey","label":"Monterrey","group":"Educación","size":11,"level":2,"score":0.0923},{"id":"Culturas","label":"Culturas","group":"Cultura","size":28,"level":2,"score":0.2848},{"id":"Música","label":"Música","group":"Cultura","size":28,"level":2,"score":0.6314},{"id":"Manuel","label":"Manuel","group":"Cultura","size":28,"level":2,"score":0.5027},{"id":"Carlos","label":"Carlos","group":"Cultura","size":28,"level":2,"score":0.3847},{"id":"Sido","label":"Sido","group":"Cultura","size":19,"level":2,"score":0.1583},{"id":"José","label":"José","group":"Cultura","size":18,"level":2,"score":0.1504},{"id":"Elementos","label":"Elementos","group":"Cultura","size":28,"level":2,"score":0.2341},{"id":"López","label":"López","group":"Cultura","size":27,"level":2,"score":0.2281},{"id":"Público","label":"Público","group":"Cultura","size":26,"level":2,"score":0.2225},{"id":"Juan","label":"Juan","group":"Cultura","size":28,"level":2,"score":0.7338},{"id":"Mariachi","label":"Mariachi","group":"Cultura","size":28,"level":2,"score":0.4329},{"id":"Tiempo","label":"Tiempo","group":"Cultura","size":14,"level":2,"score":0.1217},{"id":"Conjunto","label":"Conjunto","group":"Cultura","size":14,"level":2,"score":0.1188},{"id":"Cuba","label":"Cuba","group":"Cultura","size":16,"level":2,"score":0.1395},{"id":"Sonora","label":"Sonora","group":"Cultura","size":14,"level":2,"score":0.1232},{"id":"Dentro","label":"Dentro","group":"Cultura","size":28,"level":2,"score":0.3942},{"id":"Profesional","label":"Profesional","group":"Cultura","size":28,"level":2,"score":0.2348},{"id":"González","label":"González","group":"Cultura","size":26,"level":2,"score":0.2217},{"id":"María","label":"María","group":"Cultura","size":19,"level":2,"score":0.1636},{"id":"Importante","label":"Importante","group":"Cultura","size":16,"level":2,"score":0.1393},{"id":"Luis","label":"Luis","group":"Cultura","size":28,"level":2,"score":0.3515},{"id":"Forma","label":"Forma","group":"Cultura","size":28,"level":2,"score":0.3234},{"id":"Jalisco","label":"Jalisco","group":"Cultura","size":28,"level":2,"score":0.3571},{"id":"Oaxaca","label":"Oaxaca","group":"Cultura","size":28,"level":2,"score":0.3268},{"id":"Cine","label":"Cine","group":"Cultura","size":28,"level":2,"score":0.8925},{"id":"Muchas","label":"Muchas","group":"Cultura","size":28,"level":2,"score":0.2384},{"id":"Llegó","label":"Llegó","group":"Cultura","size":27,"level":2,"score":0.2259},{"id":"Fútbol","label":"Fútbol","group":"Deporte","size":28,"level":2,"score":0.376},{"id":"Baloncesto","label":"Baloncesto","group":"Deporte","size":28,"level":2,"score":0.331},{"id":"Béisbol","label":"Béisbol","group":"Deporte","size":28,"level":2,"score":0.3107},{"id":"Secretaría","label":"Secretaría","group":"Deporte","size":23,"level":2,"score":0.1957},{"id":"Equipos","label":"Equipos","group":"Deporte","size":23,"level":2,"score":0.195},{"id":"Origen","label":"Origen","group":"Deporte","size":18,"level":2,"score":0.1573},{"id":"Copa","label":"Copa","group":"Deporte","size":28,"level":2,"score":0.6236},{"id":"Selección","label":"Selección","group":"Deporte","size":28,"level":2,"score":0.3957},{"id":"Liga","label":"Liga","group":"Deporte","size":28,"level":2,"score":0.2473},{"id":"Juegos Olímpicos","label":"Juegos Olímpicos","group":"Deporte","size":12,"level":2,"score":0.1029},{"id":"Medallas","label":"Medallas","group":"Deporte","size":16,"level":2,"score":0.1371},{"id":"Base","label":"Base","group":"Deporte","size":13,"level":2,"score":0.1163},{"id":"Alto","label":"Alto","group":"Deporte","size":24,"level":2,"score":0.2003},{"id":"Participación","label":"Participación","group":"Deporte","size":22,"level":2,"score":0.1909},{"id":"Bronce","label":"Bronce","group":"Deporte","size":28,"level":2,"score":0.3121},{"id":"Olímpicos","label":"Olímpicos","group":"Deporte","size":25,"level":2,"score":0.2164},{"id":"Manera","label":"Manera","group":"Deporte","size":27,"level":2,"score":0.2313}],"links":[{"source":"México","target":"Toponimia","weight":5},{"source":"México","target":"Historia","weight":5},{"source":"México","target":"Gobierno y política","weight":5},{"source":"México","target":"Geografía","weight":5},{"source":"México","target":"Economía","weight":5},{"source":"México","target":"Ciencia y tecnología","weight":5},{"source":"México","target":"Demografía","weight":5},{"source":"México","target":"Educación","weight":5},{"source":"México","target":"Cultura","weight":5},{"source":"México","target":"Deporte","weight":5},{"source":"México","target":"Bibliografía","weight":5},{"source":"Toponimia","target":"Nombre","weight":7.13},{"source":"Toponimia","target":"Oficial","weight":2.54},{"source":"Toponimia","target":"Independencia","weight":2.54},{"source":"Toponimia","target":"Imperio","weight":2.34},{"source":"Toponimia","target":"Lugar","weight":1.82},{"source":"Toponimia","target":"Constitución","weight":1.55},{"source":"Toponimia","target":"América","weight":1.45},{"source":"Historia","target":"República","weight":4.75},{"source":"Historia","target":"Central","weight":3.01},{"source":"Historia","target":"Imperio","weight":3.01},{"source":"Historia","target":"Alrededor","weight":2.69},{"source":"Historia","target":"Federal","weight":2.54},{"source":"Historia","target":"Historia","weight":2.5},{"source":"Historia","target":"Virreinato","weight":1.82},{"source":"Historia","target":"Grandes","weight":5.96},{"source":"Historia","target":"Agricultura","weight":3.52},{"source":"Historia","target":"Ello","weight":3.37},{"source":"Historia","target":"Aunque","weight":3.25},{"source":"Historia","target":"Chihuahua","weight":3.19},{"source":"Historia","target":"Zona","weight":3.08},{"source":"Historia","target":"Artículo Principal","weight":1.97},{"source":"Historia","target":"Región","weight":4.56},{"source":"Historia","target":"Lenguas","weight":2.75},{"source":"Historia","target":"Sierra","weight":2.75},{"source":"Historia","target":"Cultural","weight":2.6},{"source":"Historia","target":"Habitantes","weight":2.54},{"source":"Historia","target":"Pueblos","weight":2.33},{"source":"Historia","target":"Centro","weight":5.39},{"source":"Historia","target":"Cultura","weight":4.41},{"source":"Historia","target":"Mesoamérica","weight":2.39},{"source":"Historia","target":"Centros","weight":2.26},{"source":"Historia","target":"Pueblo","weight":2.2},{"source":"Historia","target":"Hacia","weight":2.15},{"source":"Historia","target":"Época","weight":2.05},{"source":"Historia","target":"Dios","weight":6.77},{"source":"Historia","target":"Periodo","weight":2.5},{"source":"Historia","target":"Tierra","weight":2.05},{"source":"Historia","target":"Además","weight":1.99},{"source":"Historia","target":"Ciudades","weight":1.7},{"source":"Historia","target":"Mayas","weight":4.92},{"source":"Historia","target":"Maya","weight":2.64},{"source":"Historia","target":"Yucatán","weight":2.07},{"source":"Historia","target":"Área","weight":1.74},{"source":"Historia","target":"Guatemala","weight":1.74},{"source":"Historia","target":"Chiapas","weight":1.38},{"source":"Historia","target":"Días","weight":5.1},{"source":"Historia","target":"Pelota","weight":1.14},{"source":"Historia","target":"Arquitectura","weight":1.14},{"source":"Historia","target":"Ciudad","weight":1.09},{"source":"Historia","target":"Juegos","weight":0.99},{"source":"Historia","target":"Hidalgo","weight":2.35},{"source":"Historia","target":"Potosí","weight":2.14},{"source":"Historia","target":"Zacatecas","weight":2.14},{"source":"Historia","target":"Maíz","weight":2.14},{"source":"Historia","target":"Conquista","weight":2.43},{"source":"Historia","target":"Partes","weight":2.18},{"source":"Historia","target":"Superficie","weight":3.28},{"source":"Historia","target":"Agua","weight":3.17},{"source":"Historia","target":"Superior","weight":2.26},{"source":"Historia","target":"Llegada","weight":1.9},{"source":"Historia","target":"Españoles","weight":5.77},{"source":"Historia","target":"Territorio","weight":3.22},{"source":"Historia","target":"Extranjeros","weight":1.74},{"source":"Historia","target":"Pintura","weight":1.74},{"source":"Historia","target":"Febrero","weight":1.63},{"source":"Historia","target":"España","weight":2.79},{"source":"Historia","target":"Guanajuato","weight":1.95},{"source":"Historia","target":"Indígenas","weight":1.62},{"source":"Historia","target":"General","weight":1.59},{"source":"Historia","target":"Septiembre","weight":3.94},{"source":"Historia","target":"Independencia","weight":3.68},{"source":"Historia","target":"Movimiento","weight":2.42},{"source":"Historia","target":"Morelos","weight":2.23},{"source":"Historia","target":"Español","weight":1.55},{"source":"Historia","target":"Congreso","weight":3.51},{"source":"Historia","target":"Plan","weight":3.0},{"source":"Historia","target":"Política","weight":2.18},{"source":"Historia","target":"Santa Anna","weight":2.71},{"source":"Historia","target":"Anna","weight":2.71},{"source":"Historia","target":"Embargo","weight":2.67},{"source":"Historia","target":"Presidencia","weight":2.53},{"source":"Historia","target":"Octubre","weight":2.13},{"source":"Historia","target":"Santa","weight":2.13},{"source":"Historia","target":"Presidente","weight":2.01},{"source":"Historia","target":"Constitución","weight":1.97},{"source":"Historia","target":"Diciembre","weight":1.78},{"source":"Historia","target":"Defensa","weight":4.28},{"source":"Historia","target":"Incluso","weight":3.21},{"source":"Historia","target":"Unidos","weight":2.96},{"source":"Historia","target":"California","weight":2.57},{"source":"Historia","target":"Coahuila","weight":2.19},{"source":"Historia","target":"Capital","weight":1.74},{"source":"Historia","target":"Juárez","weight":2.71},{"source":"Historia","target":"Popular","weight":2.3},{"source":"Historia","target":"Guerra","weight":2.12},{"source":"Historia","target":"Mayo","weight":2.01},{"source":"Historia","target":"Díaz","weight":3.36},{"source":"Historia","target":"Económico","weight":3.24},{"source":"Historia","target":"Grupos","weight":2.63},{"source":"Historia","target":"Gobierno","weight":2.08},{"source":"Historia","target":"Fuerza","weight":1.57},{"source":"Historia","target":"Sociales","weight":3.23},{"source":"Historia","target":"Francisco","weight":2.96},{"source":"Historia","target":"Revolución","weight":2.9},{"source":"Historia","target":"Derechos","weight":1.86},{"source":"Historia","target":"Batalla","weight":1.75},{"source":"Historia","target":"Poder","weight":4.74},{"source":"Historia","target":"Partido","weight":4.65},{"source":"Historia","target":"Grupo","weight":3.0},{"source":"Historia","target":"Nacional","weight":1.96},{"source":"Historia","target":"Cargo","weight":1.94},{"source":"Historia","target":"Ejército","weight":2.62},{"source":"Historia","target":"Sistema","weight":2.15},{"source":"Historia","target":"Político","weight":2.12},{"source":"Historia","target":"Social","weight":2.51},{"source":"Historia","target":"Electoral","weight":1.7},{"source":"Gobierno y política","target":"Poderes","weight":4.43},{"source":"Gobierno y política","target":"Sede","weight":4.11},{"source":"Gobierno y política","target":"Poder","weight":3.71},{"source":"Gobierno y política","target":"Historia","weight":3.58},{"source":"Gobierno y política","target":"Política","weight":3.41},{"source":"Gobierno y política","target":"Ciudad","weight":2.5},{"source":"Gobierno y política","target":"Nacional","weight":2.3},{"source":"Gobierno y política","target":"Sistema","weight":3.38},{"source":"Gobierno y política","target":"Político","weight":2.96},{"source":"Gobierno y política","target":"Instituto Nacional","weight":2.67},{"source":"Gobierno y política","target":"Instituto","weight":2.41},{"source":"Gobierno y política","target":"República","weight":2.21},{"source":"Gobierno y política","target":"Cargo","weight":4.4},{"source":"Gobierno y política","target":"Presidente","weight":3.53},{"source":"Gobierno y política","target":"Congreso","weight":2.98},{"source":"Gobierno y política","target":"Fuerzas Armadas","weight":2.64},{"source":"Gobierno y política","target":"Armadas","weight":2.64},{"source":"Gobierno y política","target":"Fuerzas","weight":2.53},{"source":"Gobierno y política","target":"Leyes","weight":2.04},{"source":"Gobierno y política","target":"Unión","weight":4.08},{"source":"Gobierno y política","target":"Artículos","weight":1.86},{"source":"Gobierno y política","target":"Judicial","weight":6.63},{"source":"Gobierno y política","target":"Tribunal","weight":3.87},{"source":"Gobierno y política","target":"Corte","weight":2.93},{"source":"Gobierno y política","target":"Federación","weight":2.38},{"source":"Gobierno y política","target":"Nación","weight":1.73},{"source":"Gobierno y política","target":"Municipios","weight":6.07},{"source":"Gobierno y política","target":"Organización","weight":2.3},{"source":"Gobierno y política","target":"Pública","weight":2.24},{"source":"Gobierno y política","target":"Seguridad","weight":1.62},{"source":"Gobierno y política","target":"Locales","weight":1.53},{"source":"Gobierno y política","target":"Capital","weight":3.68},{"source":"Gobierno y política","target":"Superior","weight":2.62},{"source":"Gobierno y política","target":"Régimen","weight":2.31},{"source":"Gobierno y política","target":"Golfo","weight":3.72},{"source":"Gobierno y política","target":"California","weight":2.66},{"source":"Gobierno y política","target":"Baja California","weight":2.24},{"source":"Gobierno y política","target":"Querétaro","weight":2.23},{"source":"Gobierno y política","target":"Baja","weight":2.16},{"source":"Gobierno y política","target":"Territorial","weight":2.16},{"source":"Gobierno y política","target":"Luis Potosí","weight":2.04},{"source":"Gobierno y política","target":"Partido","weight":6.53},{"source":"Gobierno y política","target":"Electoral","weight":5.36},{"source":"Gobierno y política","target":"Bajo","weight":2.02},{"source":"Gobierno y política","target":"Caso","weight":1.29},{"source":"Gobierno y política","target":"Popular","weight":1.22},{"source":"Gobierno y política","target":"Internacionales","weight":4.01},{"source":"Gobierno y política","target":"Exterior","weight":3.4},{"source":"Gobierno y política","target":"Unidos","weight":2.71},{"source":"Gobierno y política","target":"América","weight":2.43},{"source":"Gobierno y política","target":"Década","weight":2.35},{"source":"Gobierno y política","target":"Latina","weight":2.29},{"source":"Gobierno y política","target":"Defensa","weight":3.63},{"source":"Gobierno y política","target":"Fuerza","weight":3.33},{"source":"Gobierno y política","target":"Derechos","weight":9.15},{"source":"Gobierno y política","target":"Internacional","weight":1.27},{"source":"Gobierno y política","target":"Principales","weight":1.21},{"source":"Gobierno y política","target":"Artículo Principal","weight":0.85},{"source":"Gobierno y política","target":"Artículo","weight":0.82},{"source":"Gobierno y política","target":"Principal","weight":0.76},{"source":"Geografía","target":"Superficie","weight":5.39},{"source":"Geografía","target":"Pacífico","weight":3.05},{"source":"Geografía","target":"California","weight":2.57},{"source":"Geografía","target":"Económica","weight":2.34},{"source":"Geografía","target":"Baja California","weight":2.03},{"source":"Geografía","target":"Baja","weight":1.96},{"source":"Geografía","target":"Zona","weight":1.96},{"source":"Geografía","target":"Madre","weight":6.02},{"source":"Geografía","target":"Sierra","weight":5.02},{"source":"Geografía","target":"Sierra Madre","weight":4.82},{"source":"Geografía","target":"Península","weight":1.95},{"source":"Geografía","target":"Zonas","weight":2.78},{"source":"Geografía","target":"Tipo","weight":2.45},{"source":"Geografía","target":"Norte","weight":2.11},{"source":"Geografía","target":"Presencia","weight":2.08},{"source":"Geografía","target":"Ríos","weight":8.83},{"source":"Geografía","target":"Golfo","weight":1.82},{"source":"Geografía","target":"Tabasco","weight":1.55},{"source":"Geografía","target":"Importantes","weight":1.37},{"source":"Geografía","target":"Unidos","weight":1.12},{"source":"Geografía","target":"Construcción","weight":0.88},{"source":"Geografía","target":"Áreas","weight":3.98},{"source":"Geografía","target":"Americano","weight":2.65},{"source":"Geografía","target":"Diferentes","weight":2.09},{"source":"Geografía","target":"Alrededor","weight":1.87},{"source":"Geografía","target":"Cuales","weight":1.8},{"source":"Geografía","target":"Nacional","weight":1.67},{"source":"Geografía","target":"Partir","weight":3.19},{"source":"Geografía","target":"Mundial","weight":2.85},{"source":"Geografía","target":"Agua","weight":2.05},{"source":"Geografía","target":"Comercio","weight":2.05},{"source":"Geografía","target":"Seguridad","weight":2.05},{"source":"Geografía","target":"Tierra","weight":1.99},{"source":"Economía","target":"Economía","weight":6.15},{"source":"Economía","target":"Sede","weight":5.86},{"source":"Economía","target":"Artículo Principal","weight":3.21},{"source":"Economía","target":"Artículo","weight":3.08},{"source":"Economía","target":"Principal","weight":2.86},{"source":"Economía","target":"Crecimiento","weight":3.63},{"source":"Economía","target":"Periodo","weight":2.96},{"source":"Economía","target":"Embargo","weight":2.19},{"source":"Economía","target":"Internacionales","weight":1.77},{"source":"Economía","target":"Década","weight":1.72},{"source":"Economía","target":"Económicas","weight":1.72},{"source":"Economía","target":"Comercio","weight":2.78},{"source":"Economía","target":"Libre","weight":2.7},{"source":"Economía","target":"Políticas","weight":2.34},{"source":"Economía","target":"Países","weight":2.05},{"source":"Economía","target":"Mundial","weight":1.93},{"source":"Economía","target":"Millones","weight":5.43},{"source":"Economía","target":"Productos","weight":3.43},{"source":"Economía","target":"Alrededor","weight":2.82},{"source":"Economía","target":"Total","weight":2.41},{"source":"Economía","target":"Superficie","weight":1.77},{"source":"Economía","target":"Maíz","weight":1.62},{"source":"Economía","target":"Producción","weight":4.0},{"source":"Economía","target":"Lugar","weight":2.07},{"source":"Economía","target":"Sector","weight":1.37},{"source":"Economía","target":"Área","weight":1.37},{"source":"Economía","target":"Zonas","weight":4.77},{"source":"Economía","target":"Ríos","weight":3.42},{"source":"Economía","target":"Kilómetros","weight":3.28},{"source":"Economía","target":"Orden","weight":2.75},{"source":"Economía","target":"Diversas","weight":2.63},{"source":"Economía","target":"Nivel","weight":2.48},{"source":"Economía","target":"Exterior","weight":2.55},{"source":"Economía","target":"Régimen","weight":2.41},{"source":"Economía","target":"Indígena","weight":2.29},{"source":"Economía","target":"Áreas","weight":2.23},{"source":"Economía","target":"Nacional","weight":3.5},{"source":"Economía","target":"Plata","weight":2.39},{"source":"Economía","target":"Inegi","weight":2.32},{"source":"Economía","target":"Instituto Nacional","weight":2.09},{"source":"Economía","target":"Industria","weight":2.87},{"source":"Economía","target":"Sistema","weight":2.3},{"source":"Economía","target":"Diversos","weight":1.47},{"source":"Economía","target":"Grande","weight":1.43},{"source":"Economía","target":"Principales","weight":3.24},{"source":"Economía","target":"Unidos","weight":3.02},{"source":"Economía","target":"Construcción","weight":2.37},{"source":"Economía","target":"Regiones","weight":2.24},{"source":"Economía","target":"Guadalajara","weight":2.24},{"source":"Economía","target":"Servicios","weight":2.12},{"source":"Economía","target":"China","weight":8.37},{"source":"Economía","target":"Canadá","weight":3.55},{"source":"Economía","target":"Brasil","weight":1.94},{"source":"Economía","target":"Resto","weight":1.82},{"source":"Economía","target":"República","weight":1.36},{"source":"Economía","target":"Baja California","weight":2.27},{"source":"Economía","target":"Extranjeros","weight":2.27},{"source":"Economía","target":"Baja","weight":2.2},{"source":"Economía","target":"California","weight":2.16},{"source":"Economía","target":"Quintana","weight":2.13},{"source":"Economía","target":"Guanajuato","weight":2.02},{"source":"Economía","target":"Latina","weight":1.97},{"source":"Economía","target":"Desarrollo","weight":4.4},{"source":"Economía","target":"Personas","weight":4.05},{"source":"Economía","target":"Habitantes","weight":2.76},{"source":"Economía","target":"Población","weight":2.04},{"source":"Economía","target":"Organización","weight":1.45},{"source":"Ciencia y tecnología","target":"Premio","weight":4.65},{"source":"Ciencia y tecnología","target":"Lugar","weight":3.42},{"source":"Ciencia y tecnología","target":"Mientras","weight":2.41},{"source":"Ciencia y tecnología","target":"Nacional","weight":2.35},{"source":"Ciencia y tecnología","target":"Países","weight":2.12},{"source":"Ciencia y tecnología","target":"Mundial","weight":1.99},{"source":"Ciencia y tecnología","target":"Centros","weight":1.81},{"source":"Ciencia y tecnología","target":"Total","weight":4.51},{"source":"Ciencia y tecnología","target":"Octubre","weight":3.59},{"source":"Ciencia y tecnología","target":"Centro","weight":3.21},{"source":"Ciencia y tecnología","target":"Diciembre","weight":2.21},{"source":"Ciencia y tecnología","target":"Fuerza","weight":2.14},{"source":"Ciencia y tecnología","target":"Cargo","weight":2.07},{"source":"Ciencia y tecnología","target":"Área","weight":2.02},{"source":"Ciencia y tecnología","target":"Agua","weight":6.53},{"source":"Ciencia y tecnología","target":"Cuenta","weight":4.98},{"source":"Ciencia y tecnología","target":"Millones","weight":2.58},{"source":"Ciencia y tecnología","target":"Existen","weight":2.45},{"source":"Ciencia y tecnología","target":"Chiapas","weight":2.45},{"source":"Ciencia y tecnología","target":"Mundo","weight":2.17},{"source":"Ciencia y tecnología","target":"Servicios","weight":4.91},{"source":"Ciencia y tecnología","target":"Sector","weight":1.23},{"source":"Ciencia y tecnología","target":"Diferentes","weight":1.2},{"source":"Ciencia y tecnología","target":"Latina","weight":1.17},{"source":"Ciencia y tecnología","target":"América Latina","weight":1.17},{"source":"Ciencia y tecnología","target":"Especialmente","weight":1.05},{"source":"Ciencia y tecnología","target":"Industria","weight":6.24},{"source":"Ciencia y tecnología","target":"Producción","weight":4.16},{"source":"Ciencia y tecnología","target":"Construcción","weight":2.26},{"source":"Ciencia y tecnología","target":"Crecimiento","weight":2.19},{"source":"Ciencia y tecnología","target":"Actualidad","weight":2.03},{"source":"Ciencia y tecnología","target":"Tren","weight":6.59},{"source":"Ciencia y tecnología","target":"Kilómetros","weight":6.11},{"source":"Ciencia y tecnología","target":"Pacífico","weight":1.25},{"source":"Ciencia y tecnología","target":"Presidente","weight":1.11},{"source":"Ciencia y tecnología","target":"Internacional","weight":1.02},{"source":"Ciencia y tecnología","target":"Ciudad","weight":0.95},{"source":"Ciencia y tecnología","target":"Televisión","weight":4.9},{"source":"Ciencia y tecnología","target":"Radio","weight":4.29},{"source":"Ciencia y tecnología","target":"Estaciones","weight":4.05},{"source":"Ciencia y tecnología","target":"Canal","weight":2.16},{"source":"Ciencia y tecnología","target":"Instituto","weight":1.74},{"source":"Ciencia y tecnología","target":"Grupo","weight":6.15},{"source":"Ciencia y tecnología","target":"Nivel","weight":3.3},{"source":"Ciencia y tecnología","target":"Artículo Principal","weight":1.97},{"source":"Ciencia y tecnología","target":"Importantes","weight":3.28},{"source":"Ciencia y tecnología","target":"Organización","weight":1.99},{"source":"Ciencia y tecnología","target":"Corte","weight":1.99},{"source":"Ciencia y tecnología","target":"Locales","weight":1.99},{"source":"Ciencia y tecnología","target":"Incluso","weight":1.94},{"source":"Ciencia y tecnología","target":"Imagen","weight":1.4},{"source":"Ciencia y tecnología","target":"Pública","weight":0.88},{"source":"Ciencia y tecnología","target":"Ciudades","weight":1.34},{"source":"Ciencia y tecnología","target":"Actualmente","weight":0.75},{"source":"Ciencia y tecnología","target":"Todas","weight":0.73},{"source":"Ciencia y tecnología","target":"Bajo","weight":3.17},{"source":"Ciencia y tecnología","target":"Debido","weight":1.78},{"source":"Demografía","target":"Población","weight":6.21},{"source":"Demografía","target":"Censo","weight":4.86},{"source":"Demografía","target":"Crecimiento","weight":3.63},{"source":"Demografía","target":"Habitantes","weight":1.68},{"source":"Demografía","target":"Indígena","weight":1.68},{"source":"Demografía","target":"Millones","weight":1.48},{"source":"Demografía","target":"Total","weight":1.32},{"source":"Demografía","target":"Municipios","weight":4.67},{"source":"Demografía","target":"Áreas","weight":3.28},{"source":"Demografía","target":"Zona","weight":2.34},{"source":"Demografía","target":"Zonas","weight":1.94},{"source":"Demografía","target":"Territorial","weight":2.31},{"source":"Demografía","target":"Personas","weight":2.02},{"source":"Demografía","target":"Mientras","weight":1.94},{"source":"Demografía","target":"León","weight":1.86},{"source":"Demografía","target":"Indígenas","weight":5.09},{"source":"Demografía","target":"Pueblos","weight":2.29},{"source":"Demografía","target":"Construcción","weight":2.22},{"source":"Demografía","target":"Lenguas","weight":2.16},{"source":"Demografía","target":"Hablantes","weight":1.94},{"source":"Demografía","target":"Unidos","weight":3.84},{"source":"Demografía","target":"Comunidades","weight":3.79},{"source":"Demografía","target":"Norte","weight":3.33},{"source":"Demografía","target":"Lugar","weight":3.23},{"source":"Demografía","target":"Principalmente","weight":2.34},{"source":"Demografía","target":"Brasil","weight":1.55},{"source":"Demografía","target":"Exterior","weight":1.51},{"source":"Demografía","target":"Extranjeros","weight":4.22},{"source":"Demografía","target":"Canadá","weight":2.57},{"source":"Demografía","target":"China","weight":2.27},{"source":"Demografía","target":"Territorio","weight":2.17},{"source":"Demografía","target":"Últimos","weight":3.84},{"source":"Demografía","target":"Nacional","weight":2.19},{"source":"Demografía","target":"Religión","weight":7.64},{"source":"Demografía","target":"Casi","weight":1.25},{"source":"Demografía","target":"Constitución","weight":1.11},{"source":"Demografía","target":"Español","weight":4.02},{"source":"Demografía","target":"Lengua","weight":2.39},{"source":"Demografía","target":"Inegi","weight":2.32},{"source":"Demografía","target":"Maya","weight":2.05},{"source":"Demografía","target":"Debido","weight":2.72},{"source":"Demografía","target":"Caso","weight":2.33},{"source":"Demografía","target":"Presencia","weight":2.88},{"source":"Demografía","target":"Bajo","weight":1.49},{"source":"Demografía","target":"Española","weight":1.42},{"source":"Demografía","target":"Españoles","weight":1.32},{"source":"Demografía","target":"Existen","weight":1.16},{"source":"Demografía","target":"Decir","weight":3.29},{"source":"Demografía","target":"Nivel","weight":2.95},{"source":"Educación","target":"Universidad","weight":8.23},{"source":"Educación","target":"Educación","weight":2.92},{"source":"Educación","target":"Autónoma","weight":2.86},{"source":"Educación","target":"Superior","weight":2.15},{"source":"Educación","target":"Nivel","weight":1.08},{"source":"Educación","target":"Pública","weight":0.92},{"source":"Educación","target":"Monterrey","weight":0.92},{"source":"Cultura","target":"Cultura","weight":4.33},{"source":"Cultura","target":"Cultural","weight":4.05},{"source":"Cultura","target":"Culturas","weight":2.85},{"source":"Cultura","target":"Indígenas","weight":2.24},{"source":"Cultura","target":"Desarrollo","weight":2.1},{"source":"Cultura","target":"Díaz","weight":1.57},{"source":"Cultura","target":"Económico","weight":1.52},{"source":"Cultura","target":"Unión","weight":4.55},{"source":"Cultura","target":"Leyes","weight":4.44},{"source":"Cultura","target":"Nación","weight":4.15},{"source":"Cultura","target":"Cuales","weight":3.91},{"source":"Cultura","target":"Historia","weight":3.78},{"source":"Cultura","target":"Ciudad","weight":2.63},{"source":"Cultura","target":"Nacional","weight":2.42},{"source":"Cultura","target":"Música","weight":6.31},{"source":"Cultura","target":"Manuel","weight":5.03},{"source":"Cultura","target":"Carlos","weight":3.85},{"source":"Cultura","target":"Universidad","weight":2.18},{"source":"Cultura","target":"Autónoma","weight":2.18},{"source":"Cultura","target":"Sido","weight":1.58},{"source":"Cultura","target":"José","weight":1.5},{"source":"Cultura","target":"Producción","weight":4.56},{"source":"Cultura","target":"Oficial","weight":2.48},{"source":"Cultura","target":"Elementos","weight":2.34},{"source":"Cultura","target":"López","weight":2.28},{"source":"Cultura","target":"Público","weight":2.23},{"source":"Cultura","target":"Juan","weight":7.34},{"source":"Cultura","target":"Mariachi","weight":4.33},{"source":"Cultura","target":"Tiempo","weight":1.22},{"source":"Cultura","target":"Conjunto","weight":1.19},{"source":"Cultura","target":"Mundo","weight":1.17},{"source":"Cultura","target":"Tabasco","weight":1.16},{"source":"Cultura","target":"Grandes","weight":2.09},{"source":"Cultura","target":"Cuba","weight":1.4},{"source":"Cultura","target":"Década","weight":1.32},{"source":"Cultura","target":"Sonora","weight":1.23},{"source":"Cultura","target":"Bajo","weight":1.21},{"source":"Cultura","target":"Popular","weight":3.19},{"source":"Cultura","target":"Morelos","weight":2.7},{"source":"Cultura","target":"Movimiento","weight":2.44},{"source":"Cultura","target":"Nombre","weight":2.44},{"source":"Cultura","target":"Pueblos","weight":2.29},{"source":"Cultura","target":"Premio","weight":1.35},{"source":"Cultura","target":"Español","weight":1.17},{"source":"Cultura","target":"Francisco","weight":1.15},{"source":"Cultura","target":"Dentro","weight":3.94},{"source":"Cultura","target":"Grupo","weight":3.52},{"source":"Cultura","target":"Profesional","weight":2.35},{"source":"Cultura","target":"Batalla","weight":2.28},{"source":"Cultura","target":"González","weight":2.22},{"source":"Cultura","target":"Pintura","weight":8.05},{"source":"Cultura","target":"María","weight":1.64},{"source":"Cultura","target":"Importante","weight":1.39},{"source":"Cultura","target":"Mayas","weight":0.97},{"source":"Cultura","target":"Imagen","weight":0.95},{"source":"Cultura","target":"Luis","weight":3.52},{"source":"Cultura","target":"Conquista","weight":2.42},{"source":"Cultura","target":"Corte","weight":2.28},{"source":"Cultura","target":"Península","weight":2.28},{"source":"Cultura","target":"Arquitectura","weight":7.44},{"source":"Cultura","target":"Forma","weight":3.23},{"source":"Cultura","target":"Presencia","weight":1.3},{"source":"Cultura","target":"Jalisco","weight":3.57},{"source":"Cultura","target":"Oaxaca","weight":3.27},{"source":"Cultura","target":"Plata","weight":2.21},{"source":"Cultura","target":"Potosí","weight":2.09},{"source":"Cultura","target":"Coahuila","weight":2.09},{"source":"Cultura","target":"Luis Potosí","weight":2.09},{"source":"Cultura","target":"Cine","weight":8.92},{"source":"Cultura","target":"Época","weight":2.06},{"source":"Cultura","target":"Partir","weight":1.25},{"source":"Cultura","target":"Internacional","weight":1.15},{"source":"Cultura","target":"Juárez","weight":2.38},{"source":"Cultura","target":"Maíz","weight":3.48},{"source":"Cultura","target":"Anna","weight":2.63},{"source":"Cultura","target":"Santa Anna","weight":2.63},{"source":"Cultura","target":"Agua","weight":2.46},{"source":"Cultura","target":"Muchas","weight":2.38},{"source":"Cultura","target":"Llegó","weight":2.26},{"source":"Cultura","target":"Españoles","weight":2.11},{"source":"Cultura","target":"Santa","weight":3.75},{"source":"Cultura","target":"Aunque","weight":3.53},{"source":"Cultura","target":"Sierra","weight":2.17},{"source":"Cultura","target":"Área","weight":2.11},{"source":"Cultura","target":"Monterrey","weight":2.05},{"source":"Cultura","target":"Actualmente","weight":2.0},{"source":"Cultura","target":"Además","weight":3.37},{"source":"Cultura","target":"Guanajuato","weight":2.46},{"source":"Cultura","target":"Decir","weight":2.4},{"source":"Cultura","target":"Llegada","weight":2.4},{"source":"Cultura","target":"Instituto Nacional","weight":2.35},{"source":"Cultura","target":"Mayo","weight":5.05},{"source":"Cultura","target":"Febrero","weight":2.94},{"source":"Cultura","target":"Septiembre","weight":2.16},{"source":"Cultura","target":"Diciembre","weight":2.09},{"source":"Cultura","target":"Días","weight":2.02},{"source":"Cultura","target":"Ejército","weight":1.81},{"source":"Deporte","target":"Deporte","weight":6.38},{"source":"Deporte","target":"Fútbol","weight":3.76},{"source":"Deporte","target":"Baloncesto","weight":3.31},{"source":"Deporte","target":"Béisbol","weight":3.11},{"source":"Deporte","target":"Presencia","weight":2.46},{"source":"Deporte","target":"Conjunto","weight":1.52},{"source":"Deporte","target":"Caso","weight":1.36},{"source":"Deporte","target":"General","weight":3.03},{"source":"Deporte","target":"Cultura","weight":2.98},{"source":"Deporte","target":"Profesional","weight":2.02},{"source":"Deporte","target":"Secretaría","weight":1.96},{"source":"Deporte","target":"Educación","weight":1.96},{"source":"Deporte","target":"Pública","weight":1.85},{"source":"Deporte","target":"Pelota","weight":8.68},{"source":"Deporte","target":"Equipos","weight":1.95},{"source":"Deporte","target":"Origen","weight":1.57},{"source":"Deporte","target":"Kilómetros","weight":1.04},{"source":"Deporte","target":"Mesoamérica","weight":0.98},{"source":"Deporte","target":"Nacional","weight":0.95},{"source":"Deporte","target":"Copa","weight":6.24},{"source":"Deporte","target":"Selección","weight":3.96},{"source":"Deporte","target":"Liga","weight":2.47},{"source":"Deporte","target":"Mundial","weight":1.6},{"source":"Deporte","target":"Juegos","weight":1.35},{"source":"Deporte","target":"Juegos Olímpicos","weight":1.03},{"source":"Deporte","target":"Norte","weight":1.25},{"source":"Deporte","target":"Sede","weight":0.89},{"source":"Deporte","target":"Cuenta","weight":0.78},{"source":"Deporte","target":"Pacífico","weight":1.0},{"source":"Deporte","target":"Medallas","weight":1.37},{"source":"Deporte","target":"Plata","weight":1.23},{"source":"Deporte","target":"Base","weight":1.16},{"source":"Deporte","target":"Americano","weight":6.46},{"source":"Deporte","target":"Ciudad","weight":1.31},{"source":"Deporte","target":"Querétaro","weight":1.27},{"source":"Deporte","target":"Alto","weight":2.0},{"source":"Deporte","target":"Participación","weight":1.91},{"source":"Deporte","target":"Octubre","weight":1.83},{"source":"Deporte","target":"Nivel","weight":1.76},{"source":"Deporte","target":"Bronce","weight":3.12},{"source":"Deporte","target":"Olímpicos","weight":2.16},{"source":"Deporte","target":"Total","weight":2.05},{"source":"Deporte","target":"Libre","weight":3.52},{"source":"Deporte","target":"Sido","weight":2.82},{"source":"Deporte","target":"Guanajuato","weight":4.63},{"source":"Deporte","target":"Mundo","weight":3.34},{"source":"Deporte","target":"Oficial","weight":2.51},{"source":"Deporte","target":"Manera","weight":2.31},{"source":"Deporte","target":"Federación","weight":2.31},{"source":"Deporte","target":"Económicas","weight":2.31},{"source":"Deporte","target":"Territorio","weight":2.31},{"source":"Deporte","target":"Agua","weight":1.81},{"source":"Bibliografía","target":"Historia","weight":5.91},{"source":"Bibliografía","target":"General","weight":3.73},{"source":"Bibliografía","target":"Universidad","weight":2.96},{"source":"Bibliografía","target":"Diciembre","weight":2.85},{"source":"Bibliografía","target":"José","weight":2.04},{"source":"Bibliografía","target":"Díaz","weight":1.77},{"source":"Bibliografía","target":"Conquista","weight":1.66}]};
+
+// Category colors
+const CAT_COLORS = {};
+const CAT_ROOT_COLOR = '#f0db4f';
+GRAPH.nodes.forEach(n => {
+  if (n.level === 1) CAT_COLORS[n.id] = n.color || '#95a5a6';
+});
+CAT_COLORS['root'] = CAT_ROOT_COLOR;
+
+function getColor(node) {
+  if (node.group === 'root') return CAT_ROOT_COLOR;
+  return CAT_COLORS[node.group] || '#95a5a6';
+}
+
+// === SIDEBAR CATEGORIES ===
+const cats = GRAPH.nodes.filter(n => n.level === 1);
+const catList = document.getElementById('cat-list');
+let activeFilter = null;
+
+cats.forEach(cat => {
+  const el = document.createElement('div');
+  el.className = 'cat-item';
+  el.innerHTML = `<div class="cat-dot" style="background:${cat.color||'#95a5a6'}"></div>${cat.label}`;
+  el.dataset.id = cat.id;
+  el.addEventListener('click', () => toggleFilter(cat.id, el));
+  catList.appendChild(el);
+});
+
+function toggleFilter(id, el) {
+  if (activeFilter === id) {
+    activeFilter = null;
+    document.querySelectorAll('.cat-item').forEach(e => e.classList.remove('active'));
+    highlightCategory(null);
+  } else {
+    activeFilter = id;
+    document.querySelectorAll('.cat-item').forEach(e => e.classList.remove('active'));
+    el.classList.add('active');
+    highlightCategory(id);
+  }
+}
+
+// === STATS ===
+document.getElementById('stat-nodes').textContent = GRAPH.nodes.length;
+document.getElementById('stat-links').textContent = GRAPH.links.length;
+
+// === D3 SETUP ===
+const canvas = document.getElementById('canvas');
+const W = canvas.clientWidth, H = canvas.clientHeight;
+
+const svg = d3.select('#canvas').append('svg')
+  .attr('width', '100%').attr('height', '100%');
+
+const zoomGroup = svg.append('g');
+const zoom = d3.zoom().scaleExtent([0.1, 6])
+  .on('zoom', e => zoomGroup.attr('transform', e.transform));
+svg.call(zoom);
+
+// Link layer below node layer
+const linkLayer = zoomGroup.append('g').attr('class', 'links');
+const nodeLayer = zoomGroup.append('g').attr('class', 'nodes');
+
+// Deep copy for simulation
+let nodes = GRAPH.nodes.map(d => ({...d}));
+let links = GRAPH.links.map(d => ({...d}));
+
+// === FORCE SIMULATION ===
+let simulation;
+let currentView = 'force';
+
+function buildForceSimulation() {
+  return d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id(d => d.id).distance(d => {
+      if (d.source.level === 0) return 140;
+      if (d.source.level === 1) return 90;
+      return 55;
+    }).strength(0.6))
+    .force('charge', d3.forceManyBody().strength(d => {
+      if (d.level === 0) return -800;
+      if (d.level === 1) return -400;
+      return -150;
+    }))
+    .force('center', d3.forceCenter(W/2, H/2).strength(0.08))
+    .force('collision', d3.forceCollide().radius(d => d.size + 4));
+}
+
+function buildBubbleSimulation() {
+  return d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id(d => d.id).distance(20).strength(0.1))
+    .force('charge', d3.forceManyBody().strength(-30))
+    .force('center', d3.forceCenter(W/2, H/2).strength(0.15))
+    .force('collision', d3.forceCollide().radius(d => d.size + 6).strength(1))
+    .force('x', d3.forceX(W/2).strength(0.05))
+    .force('y', d3.forceY(H/2).strength(0.05));
+}
+
+// Draw functions
+let linkSel, nodeSel, labelSel;
+
+function draw() {
+  linkLayer.selectAll('*').remove();
+  nodeLayer.selectAll('*').remove();
+
+  linkSel = linkLayer.selectAll('line')
+    .data(links).join('line')
+    .attr('stroke', d => CAT_COLORS[d.source.group] || '#8b949e')
+    .attr('stroke-width', d => Math.max(0.5, Math.min(3, d.weight * 0.4)));
+
+  const nodeG = nodeLayer.selectAll('g')
+    .data(nodes).join('g')
+    .call(d3.drag()
+      .on('start', dragStart)
+      .on('drag', dragged)
+      .on('end', dragEnd));
+
+  nodeSel = nodeG.append('circle')
+    .attr('r', d => d.size)
+    .attr('fill', d => getColor(d))
+    .attr('stroke', d => d3.color(getColor(d)).darker(0.8))
+    .attr('stroke-width', 1.5)
+    .attr('fill-opacity', d => d.level === 2 ? 0.82 : 0.92)
+    .on('mouseover', onHover)
+    .on('mousemove', onMove)
+    .on('mouseout', onOut)
+    .on('click', onClick);
+
+  labelSel = nodeG.append('text')
+    .attr('class', d => d.level===0?'node-label-root':d.level===1?'node-label-l1':'node-label')
+    .attr('dy', d => d.level===2 ? d.size + 10 : 0)
+    .text(d => d.level === 2 ? (d.label.length > 14 ? d.label.slice(0,12)+'…' : d.label) : d.label);
+
+  nodeG.filter(d => d.level === 2).selectAll('text')
+    .attr('dy', d => d.size + 10)
+    .attr('fill', '#8b949e')
+    .style('font-size', '9px');
+}
+
+function tick() {
+  linkSel
+    .attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+    .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+  nodeLayer.selectAll('g')
+    .attr('transform', d => `translate(${d.x},${d.y})`);
+}
+
+function setView(type) {
+  currentView = type;
+  document.getElementById('btn-force').classList.toggle('active', type==='force');
+  document.getElementById('btn-bubble').classList.toggle('active', type==='bubble');
+  
+  if (simulation) simulation.stop();
+  simulation = type === 'bubble' ? buildBubbleSimulation() : buildForceSimulation();
+  simulation.on('tick', tick);
+  draw();
+  simulation.alpha(1).restart();
+}
+
+setView('force');
+
+function resetView() {
+  svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity);
+}
+
+// === DRAG ===
+function dragStart(event, d) {
+  if (!event.active) simulation.alphaTarget(0.3).restart();
+  d.fx = d.x; d.fy = d.y;
+}
+function dragged(event, d) { d.fx = event.x; d.fy = event.y; }
+function dragEnd(event, d) {
+  if (!event.active) simulation.alphaTarget(0);
+  d.fx = null; d.fy = null;
+}
+
+// === TOOLTIP ===
+const tooltip = document.getElementById('tooltip');
+function onHover(event, d) {
+  tooltip.innerHTML = `<strong>${d.label}</strong>${d.group !== 'root' ? `<br><span style="color:#58a6ff">${d.group}</span>` : ''}${d.score ? `<br><span style="color:#8b949e">Relevancia TF-IDF: ${d.score}</span>` : ''}`;
+  tooltip.style.opacity = 1;
+}
+function onMove(event) {
+  tooltip.style.left = (event.clientX + 14) + 'px';
+  tooltip.style.top = (event.clientY - 10) + 'px';
+}
+function onOut() { tooltip.style.opacity = 0; }
+
+// === CLICK INFO PANEL ===
+function onClick(event, d) {
+  const panel = document.getElementById('info-panel');
+  const connectedLinks = links.filter(l => l.source.id === d.id || l.target.id === d.id);
+  const connectedNodes = connectedLinks.map(l => l.source.id === d.id ? l.target.label : l.source.label);
+  panel.innerHTML = `
+    <div class="info-title">${d.label}</div>
+    <div class="info-group">${d.group === 'root' ? 'Concepto raíz' : d.group}</div>
+    ${d.score ? `<div class="info-score">TF-IDF: <strong>${d.score}</strong></div>` : ''}
+    <div style="margin-top:8px;font-size:0.7rem;color:#8b949e">
+      <strong style="color:#e6edf3">${connectedNodes.length}</strong> conexiones<br>
+      ${connectedNodes.slice(0,5).join(', ')}${connectedNodes.length > 5 ? ', …' : ''}
+    </div>
+  `;
+  // Highlight connected nodes
+  highlightNode(d);
+  event.stopPropagation();
+}
+
+svg.on('click', () => {
+  highlightNode(null);
+  document.getElementById('info-panel').innerHTML = '<div style="color:#8b949e;font-size:0.75rem;">Haz clic en un nodo para ver detalles</div>';
+});
+
+function highlightNode(selected) {
+  if (!nodeSel) return;
+  if (!selected) {
+    nodeSel.attr('fill-opacity', d => d.level === 2 ? 0.82 : 0.92);
+    linkSel.attr('stroke-opacity', 0.35);
+    return;
+  }
+  const connected = new Set([selected.id]);
+  links.forEach(l => {
+    if (l.source.id === selected.id) connected.add(l.target.id);
+    if (l.target.id === selected.id) connected.add(l.source.id);
+  });
+  nodeSel.attr('fill-opacity', d => connected.has(d.id) ? 0.95 : 0.12);
+  linkSel.attr('stroke-opacity', d => (d.source.id === selected.id || d.target.id === selected.id) ? 0.9 : 0.05);
+}
+
+function highlightCategory(catId) {
+  if (!nodeSel) return;
+  if (!catId) {
+    nodeSel.attr('fill-opacity', d => d.level === 2 ? 0.82 : 0.92);
+    linkSel.attr('stroke-opacity', 0.35);
+    return;
+  }
+  nodeSel.attr('fill-opacity', d => (d.group === catId || d.id === catId || d.group === 'root') ? 0.95 : 0.1);
+  linkSel.attr('stroke-opacity', d => d.source.group === catId ? 0.8 : 0.05);
+}
+
+// === SEARCH ===
+document.getElementById('search-box').addEventListener('input', function() {
+  const q = this.value.toLowerCase().trim();
+  if (!q) { highlightNode(null); return; }
+  const found = nodes.find(n => n.label.toLowerCase().includes(q));
+  if (found) {
+    highlightNode(found);
+    // Pan to node
+    const transform = d3.zoomTransform(svg.node());
+    const x = W/2 - transform.k * found.x;
+    const y = H/2 - transform.k * found.y;
+    svg.transition().duration(600).call(zoom.transform, d3.zoomIdentity.translate(x, y).scale(transform.k));
+  }
+});
+</script>
+</body>
+</html>
